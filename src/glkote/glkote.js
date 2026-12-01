@@ -630,6 +630,31 @@ function create_resize_sensor() {
    windows, new text, and new input requests -- everything necessary to
    construct a new display state for the user.
 */
+
+/* Quengle: the window that gets the keyboard. The one the player last
+   focused, if it still wants input; else a buffer window (the story)
+   over a grid or graphics one, line input over a keypress; else the
+   first, as before. Only windows with an input field count: a graphics
+   window waiting for a click has none. (City of Secrets asks for a key
+   in its lower grid and its story window at once; the grid was made
+   first, and took the keyboard.)
+*/
+function choose_input_window() {
+    let best = 0, bestrank = -1;
+    for (const win of windowdic.values()) {
+        if (!win.input || !win.inputel)
+            continue;
+        if (win.id == last_known_focus)
+            return win.id;
+        const rank = (win.type == 'buffer' ? 2 : 0) + (win.input.type == 'line' ? 1 : 0);
+        if (rank > bestrank) {
+            best = win.id;
+            bestrank = rank;
+        }
+    }
+    return best;
+}
+
 function glkote_update(arg) {
     hide_loading();
 
@@ -839,14 +864,8 @@ function glkote_update(arg) {
        paging anyhow.) */
 
     let newinputwin = 0;
-    if (!disabled && !windows_paging_count) {
-        for (const win of windowdic.values()) {
-            if (win.input) {
-                if (!newinputwin || win.id == last_known_focus)
-                    newinputwin = win.id;
-            }
-        }
-    }
+    if (!disabled && !windows_paging_count)
+        newinputwin = choose_input_window();
 
     if (newinputwin) {
         const win = windowdic.get(newinputwin);
@@ -1737,14 +1756,8 @@ function readjust_paging_focus(canfocus) {
            need to worry about the DOM being in flux. */
 
         let newinputwin = 0;
-        if (!disabled && !windows_paging_count) {
-            for (const win of windowdic.values()) {
-                if (win.input) {
-                    if (!newinputwin || win.id == last_known_focus)
-                        newinputwin = win.id;
-                }
-            }
-        }
+        if (!disabled && !windows_paging_count)
+            newinputwin = choose_input_window();
         
         if (newinputwin) {
             const win = windowdic.get(newinputwin);
