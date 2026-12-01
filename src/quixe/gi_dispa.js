@@ -633,6 +633,12 @@ function build_function(func) {
                 out.push('  '+tmpvar+' = null;');
             out.push('} else {');
             out.push('  glklen = callargs['+(argpos+1)+'];');
+            /* Quengle: an array reaching past the end of memory is cut off
+               there. Inform's print-to-array asks for a memory stream of
+               0x7FFFFFFB bytes, meaning "as much as fits"; copying that
+               many in ran out of memory (Pytho's Mask hung on its title
+               screen). Glulxe and Git only keep the address. */
+            out.push('  if (self.VM.GetMemSize) { var memmax = Math.floor((self.VM.GetMemSize() - callargs['+argpos+']) / '+refarg.refsize+'); if (glklen > memmax) glklen = Math.max(memmax, 0); }');
             out.push('  '+tmpvar+' = Array(glklen);');
             if (arg.passin) {
                 locals['ix'] = true;

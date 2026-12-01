@@ -7448,6 +7448,10 @@ return {
     get_statistics: quixe_get_statistics,
     get_debuginfo: quixe_get_debuginfo,
 
+    /* Quengle: the memory size, so the dispatch layer can keep array
+       arguments within memory (gi_dispa.js, build_function). */
+    GetMemSize: function() { return self.endmem; },
+
     ReadByte: ReadArgByte,
     WriteByte: WriteArgByte,
     ReadWord: ReadArgWord,
