@@ -3205,12 +3205,21 @@ function window_scroll_to_bottom(win) {
    to suppress the default HTML action of hyperlinks.
 */
 function build_evhan_hyperlink(winid, linkval) {
-    return function() {
+    return function(ev) {
         const win = windowdic.get(winid);
         if (!win)
             return false;
-        if (!win.reqhyperlink)
+        if (!win.reqhyperlink) {
+            /* Quengle: no hyperlink request, but a mouse one: the click
+               goes on to the window's mouse handler, as in Gargoyle.
+               (City of Secrets draws its exits as links in a grid and
+               asks for clicks there; they did nothing.) */
+            if (win.reqmouse) {
+                ev.preventDefault();
+                return;
+            }
             return false;
+        }
         send_response('hyperlink', win, linkval);
         return false;
     };
