@@ -77,7 +77,7 @@ let request_timer_interval = null;
 let resize_timer = null;
 let retry_timer = null;
 let is_mobile = false;
-const perform_paging = true;
+let perform_paging = true; /* quengle: setpaging() turns it off and on */
 let detect_external_links = false;
 let regex_external_links = null;
 let debug_out_handler = null;
@@ -211,8 +211,8 @@ function glkote_init(iface) {
         return;
     }
     el.empty();
-    if (perform_paging)
-        $(document).on('keypress', evhan_doc_keypress);
+    /* quengle: always; does nothing while no window pages (paging can be turned on later) */
+    $(document).on('keypress', evhan_doc_keypress);
     $(window).on('resize', evhan_doc_resize);
 
     /* Note the pixel ratio (resolution level; this is greater than 1 for
@@ -974,7 +974,7 @@ function accept_one_window(arg) {
                       'class': 'WindowFrame HasNoInputField ' + typeclass + ' ' + rockclass });
         frameel.data('winid', arg.id);
         frameel.on('mousedown', arg.id, evhan_window_mousedown);
-        if (perform_paging && win.type == 'buffer')
+        if (win.type == 'buffer') /* quengle: always (setpaging) */
             frameel.on('scroll', arg.id, evhan_window_scroll);
         if (win.type == 'grid' || win.type == 'graphics')
             frameel.on('click', win.id, evhan_input_mouse_click);
@@ -3247,6 +3247,27 @@ function evhan_timer_event() {
     send_response('timer');
 }
 
+/* quengle: [MORE] paging on or off. off, a window waiting for a page turn
+   scrolls to its end at once. */
+function glkote_set_paging(on) {
+    perform_paging = !!on;
+    /* before init (the page's settings at load): nothing drawn yet */
+    if (perform_paging || !windowdic)
+        return;
+    for (const win of windowdic.values()) {
+        if (win.type != 'buffer' || !win.needspaging)
+            continue;
+        const frameel = win.frameel;
+        frameel.scrollTop(frameel.get(0).scrollHeight);
+        win.needspaging = false;
+        win.scrolledtoend = true;
+        const moreel = $('#'+dom_prefix+'win'+win.id+'_moreprompt', dom_context);
+        if (moreel.length)
+            moreel.remove();
+    }
+    readjust_paging_focus(true);
+}
+
 /* Event handler for the GiDebug command callback. 
 */
 function evhan_debug_command(cmd) {
@@ -3270,6 +3291,7 @@ return {
     getdomcontext: glkote_get_dom_context,
     setdomcontext: glkote_set_dom_context,
     save_allstate : glkote_save_allstate,
+    setpaging: glkote_set_paging,
     log:      glkote_log,
     warning:  glkote_warning,
     error:    glkote_error
