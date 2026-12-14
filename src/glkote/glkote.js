@@ -1127,6 +1127,24 @@ function accept_contentset(arg) {
 }
 
 /* Handle the content changes for a single window. */
+/* quengle: a run's game colors (css_styles: remglk-rs's, and glkapi's for zvm), as custom properties the page's
+   css applies (or doesn't, when the player turns game colors off). reverse swaps them; a color left unset falls
+   back to the window's own, swapped too (host.css .lt-zrev) */
+function apply_run_css(el, css) {
+    if (!css)
+        return;
+    let fg = css['color'], bg = css['background-color'];
+    if (css['reverse']) {
+        const t = fg; fg = bg; bg = t;
+        el.addClass('lt-zrev');
+    }
+    el.addClass('lt-zc');
+    if (fg)
+        el[0].style.setProperty('--lt-zfg', fg);
+    if (bg)
+        el[0].style.setProperty('--lt-zbg', bg);
+}
+
 function accept_one_content(arg) {
     const win = windowdic.get(arg.id);
 
@@ -1143,6 +1161,15 @@ function accept_one_content(arg) {
     }
 
     win.needscroll = true;
+
+    /* quengle: the background a clear left (null: the window's own) */
+    if (arg.bg !== undefined) {
+        if (arg.bg)
+            win.frameel[0].style.setProperty('--lt-zwin-bg', arg.bg);
+        else
+            win.frameel[0].style.removeProperty('--lt-zwin-bg');
+        win.frameel.toggleClass('lt-zbg', !!arg.bg);
+    }
 
     if (win.type == 'grid') {
         /* Modify the given lines of the grid window (and leave the rest alone). */
@@ -1163,13 +1190,14 @@ function accept_one_content(arg) {
                 lineel.empty();
                 for (let sx=0; sx<content.length; sx++) {
                     const rdesc = content[sx];
-                    let rstyle, rtext, rlink;
+                    let rstyle, rtext, rlink, rcss;
                     if (jQuery.type(rdesc) === 'object') {
                         if (rdesc.special !== undefined)
                             continue;
                         rstyle = rdesc.style;
                         rtext = rdesc.text;
                         rlink = rdesc.hyperlink;
+                        rcss = rdesc.css_styles;
                     }
                     else {
                         rstyle = rdesc;
@@ -1179,6 +1207,7 @@ function accept_one_content(arg) {
                     }
                     const el = $('<span>',
                                  { 'class': 'Style_' + rstyle } );
+                    apply_run_css(el, rcss);
                     if (rlink == undefined) {
                         insert_text_detecting(el, rtext);
                     }
@@ -1268,7 +1297,7 @@ function accept_one_content(arg) {
             }
             for (let sx=0; sx<content.length; sx++) {
                 const rdesc = content[sx];
-                let rstyle, rtext, rlink;
+                let rstyle, rtext, rlink, rcss;
                 if (jQuery.type(rdesc) === 'object') {
                     if (rdesc.special !== undefined) {
                         if (rdesc.special == 'image') {
@@ -1351,15 +1380,18 @@ function accept_one_content(arg) {
                     rstyle = rdesc.style;
                     rtext = rdesc.text;
                     rlink = rdesc.hyperlink;
+                    rcss = rdesc.css_styles;
                 }
                 else {
                     rstyle = rdesc;
                     sx++;
                     rtext = content[sx];
                     rlink = undefined;
+                    rcss = undefined;
                 }
                 const el = $('<span>',
                              { 'class': 'Style_' + rstyle } );
+                apply_run_css(el, rcss);
                 if (rlink == undefined) {
                     insert_text_detecting(el, rtext);
                 }

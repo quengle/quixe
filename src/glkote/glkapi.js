@@ -597,6 +597,11 @@ function update() {
                 win.content.length = 0;
                 useobj = true;
             }
+            if (win.bgpending) {
+                obj.bg = win.clearbg;
+                win.bgpending = false;
+                useobj = true;
+            }
             if (win.clearcontent) {
                 obj.clear = true;
                 win.clearcontent = false;
@@ -619,6 +624,10 @@ function update() {
             if (win.gridwidth == 0 || win.gridheight == 0)
                 break;
             obj.lines = [];
+            if (win.bgpending) {
+                obj.bg = win.clearbg;
+                win.bgpending = false;
+            }
             for (ix=0; ix<win.gridheight; ix++) {
                 lineobj = win.lines[ix];
                 if (!lineobj.dirty)
@@ -626,20 +635,27 @@ function update() {
                 lineobj.dirty = false;
                 ls = [];
                 lastpos = 0;
+                var colors = lineobj.colors;
                 for (cx=0; cx<win.gridwidth; ) {
                     laststyle = lineobj.styles[cx];
                     lasthyperlink = lineobj.hyperlinks[cx];
+                    var lastcolors = (colors && colors[cx]) || '';
                     for (; cx<win.gridwidth 
                              && lineobj.styles[cx] == laststyle
-                             && lineobj.hyperlinks[cx] == lasthyperlink; 
+                             && lineobj.hyperlinks[cx] == lasthyperlink
+                             && ((colors && colors[cx]) || '') == lastcolors; 
                          cx++) { }
                     if (lastpos < cx) {
-                        if (!lasthyperlink) {
+                        if (!lasthyperlink && !lastcolors) {
                             ls.push(StyleNameMap[laststyle]);
                             ls.push(lineobj.chars.slice(lastpos, cx).join(''));
                         }
                         else {
-                            robj = { style:StyleNameMap[laststyle], text:lineobj.chars.slice(lastpos, cx).join(''), hyperlink:lasthyperlink };
+                            robj = { style:StyleNameMap[laststyle], text:lineobj.chars.slice(lastpos, cx).join('') };
+                            if (lasthyperlink)
+                                robj.hyperlink = lasthyperlink;
+                            if (lastcolors)
+                                robj.css_styles = gli_color_css(lastcolors);
                             ls.push(robj);
                         }
                         lastpos = cx;
@@ -647,7 +663,7 @@ function update() {
                 }
                 obj.lines.push({ line:ix, content:ls });
             }
-            useobj = obj.lines.length;
+            useobj = obj.lines.length || obj.bg !== undefined;
             break;
         case Const.wintype_Graphics:
             if (win.content.length) {
@@ -2931,6 +2947,14 @@ function gli_new_window(type, rock) {
     win.echostr = null;
     win.style = Const.style_Normal;
     win.hyperlink = 0;
+    /* quengle: gargoyle's z-colors. fg/bg are 0xRRGGBB or -1 (the default);
+       colorkey names the combination ('' = none), as style does a style */
+    win.zfg = -1;
+    win.zbg = -1;
+    win.zreverse = 0;
+    win.colorkey = '';
+    win.accumcolorkey = '';
+    win.bgpending = false;
 
     win.input_generation = null;
     win.linebuf = null;
@@ -3012,7 +3036,8 @@ function gli_window_put_string(win, val) {
     switch (win.type) {
     case Const.wintype_TextBuffer:
         if (win.style != win.accumstyle
-            || win.hyperlink != win.accumhyperlink)
+            || win.hyperlink != win.accumhyperlink
+            || win.colorkey != win.accumcolorkey)
             gli_window_buffer_deaccumulate(win);
         win.accum.push(val);
         break;
@@ -3045,6 +3070,11 @@ function gli_window_put_string(win, val) {
             lineobj.chars[win.cursorx] = ch;
             lineobj.styles[win.cursorx] = win.style;
             lineobj.hyperlinks[win.cursorx] = win.hyperlink;
+            if (win.colorkey || lineobj.colors) {
+                if (!lineobj.colors)
+                    lineobj.colors = [];
+                lineobj.colors[win.cursorx] = win.colorkey;
+            }
 
             win.cursorx++;
             /* We can leave the cursor outside the window, since it will be
@@ -3119,12 +3149,17 @@ function gli_window_buffer_deaccumulate(win) {
                 }
             }
             if (arr !== undefined) {
-                if (!win.accumhyperlink) {
+                if (!win.accumhyperlink && !win.accumcolorkey) {
                     arr.push(stylename);
                     arr.push(ls[ix]);
                 }
                 else {
-                    arr.push({ style:stylename, text:ls[ix], hyperlink:win.accumhyperlink });
+                    var robj = { style:stylename, text:ls[ix] };
+                    if (win.accumhyperlink)
+                        robj.hyperlink = win.accumhyperlink;
+                    if (win.accumcolorkey)
+                        robj.css_styles = gli_color_css(win.accumcolorkey);
+                    arr.push(robj);
                 }
             }
         }
@@ -3133,6 +3168,7 @@ function gli_window_buffer_deaccumulate(win) {
     win.accum.length = 0;
     win.accumstyle = win.style;
     win.accumhyperlink = win.hyperlink;
+    win.accumcolorkey = win.colorkey;
 }
 
 /* Add a special object onto a buffer window update. This resets the
@@ -4189,6 +4225,74 @@ function gli_set_style(str, val) {
     }
 }
 
+/* quengle: gargoyle's text extensions (garglk_set_zcolors, garglk_set_reversevideo), which zvm uses for the
+   z-machine's colors when gestalt_GarglkText says yes. a glulx game would call them through dispatch, which
+   doesn't have them, so the gestalt says yes only once the page enables them (zvm) */
+var garglk_text = false;
+var gli_color_cache = {};
+
+function gli_color_hex(val) {
+    return '#' + ('000000' + (val & 0xFFFFFF).toString(16)).slice(-6);
+}
+
+/* the run's css, remglk-rs's form: colors as set, reverse as a flag (the display swaps them) */
+function gli_color_css(key) {
+    var css = gli_color_cache[key];
+    if (!css) {
+        var parts = key.split(',');
+        css = {};
+        var fg = Number(parts[0]), bg = Number(parts[1]);
+        if (fg >= 0)
+            css['color'] = gli_color_hex(fg);
+        if (bg >= 0)
+            css['background-color'] = gli_color_hex(bg);
+        if (parts[2] == '1')
+            css['reverse'] = 1;
+        gli_color_cache[key] = css;
+    }
+    return css;
+}
+
+function gli_window_colors(win) {
+    if (win.zfg < 0 && win.zbg < 0 && !win.zreverse)
+        win.colorkey = '';
+    else
+        win.colorkey = win.zfg + ',' + win.zbg + ',' + (win.zreverse ? 1 : 0);
+}
+
+function gli_set_zcolors(str, fg, bg) {
+    if (!str || !str.writable)
+        throw('garglk_set_zcolors: invalid stream');
+    if (str.type == strtype_Window) {
+        var win = str.win;
+        /* -2: keep the current one, -1: the default */
+        if (fg != -2)
+            win.zfg = (fg < 0) ? -1 : fg;
+        if (bg != -2)
+            win.zbg = (bg < 0) ? -1 : bg;
+        gli_window_colors(win);
+        if (win.echostr)
+            gli_set_zcolors(win.echostr, fg, bg);
+    }
+}
+
+function gli_set_reversevideo(str, val) {
+    if (!str || !str.writable)
+        throw('garglk_set_reversevideo: invalid stream');
+    if (str.type == strtype_Window) {
+        str.win.zreverse = val ? 1 : 0;
+        gli_window_colors(str.win);
+        if (str.win.echostr)
+            gli_set_reversevideo(str.win.echostr, val);
+    }
+}
+
+function garglk_set_zcolors(fg, bg) { gli_set_zcolors(gli_currentstr, fg, bg); }
+function garglk_set_zcolors_stream(str, fg, bg) { gli_set_zcolors(str, fg, bg); }
+function garglk_set_reversevideo(val) { gli_set_reversevideo(gli_currentstr, val); }
+function garglk_set_reversevideo_stream(str, val) { gli_set_reversevideo(str, val); }
+function garglk_text_enable() { garglk_text = true; }
+
 function gli_set_hyperlink(str, val) {
     if (!str || !str.writable)
         throw('gli_set_hyperlink: invalid stream');
@@ -4320,6 +4424,9 @@ function glk_gestalt_ext(sel, val, arr) {
 
     case 18: // gestalt_LineTerminators
         return 1;
+
+    case 0x1100: // gestalt_GarglkText (quengle: only for zvm, which calls these directly, not through dispatch)
+        return garglk_text ? 1 : 0;
 
     case 19: // gestalt_LineTerminatorKey
         /* Really this result should be inspected from glkote.js. Since it
@@ -4711,11 +4818,21 @@ function glk_window_clear(win) {
         throw('glk_window_clear: window has pending line request');
     }
 
+    if (garglk_text && (win.type == Const.wintype_TextBuffer || win.type == Const.wintype_TextGrid)) {
+        var clearbg = (win.zreverse ? win.zfg : win.zbg);
+        clearbg = (clearbg < 0) ? null : gli_color_hex(clearbg);
+        if (clearbg !== (win.clearbg === undefined ? null : win.clearbg)) {
+            win.clearbg = clearbg;
+            win.bgpending = true;
+        }
+    }
+
     switch (win.type) {
     case Const.wintype_TextBuffer:
         win.accum.length = 0;
         win.accumstyle = null;
         win.accumhyperlink = 0;
+        win.accumcolorkey = '';
         win.content.length = 0;
         win.clearcontent = true;
         break;
@@ -4725,6 +4842,7 @@ function glk_window_clear(win) {
         for (ix=0; ix<win.gridheight; ix++) {
             lineobj = win.lines[ix];
             lineobj.dirty = true;
+            delete lineobj.colors;
             for (cx=0; cx<win.gridwidth; cx++) {
                 lineobj.chars[cx] = ' ';
                 lineobj.styles[cx] = Const.style_Normal;
@@ -6620,6 +6738,11 @@ return {
     glk_sound_load_hint : glk_sound_load_hint,
     glk_set_hyperlink : glk_set_hyperlink,
     glk_set_hyperlink_stream : glk_set_hyperlink_stream,
+    garglk_set_zcolors : garglk_set_zcolors,
+    garglk_set_zcolors_stream : garglk_set_zcolors_stream,
+    garglk_set_reversevideo : garglk_set_reversevideo,
+    garglk_set_reversevideo_stream : garglk_set_reversevideo_stream,
+    garglk_text_enable : garglk_text_enable,
     glk_request_hyperlink_event : glk_request_hyperlink_event,
     glk_cancel_hyperlink_event : glk_cancel_hyperlink_event,
     glk_buffer_to_lower_case_uni : glk_buffer_to_lower_case_uni,
