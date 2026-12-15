@@ -559,6 +559,10 @@ function update() {
 
             obj = { id: win.disprock, rock: win.rock };
             winarray.push(obj);
+            if (win.stylehints && !win.stylehints_sent && Object.keys(win.stylehints).length) {
+                obj.styles = win.stylehints;
+                win.stylehints_sent = true;
+            }
 
             switch (win.type) {
             case Const.wintype_TextBuffer:
@@ -655,7 +659,7 @@ function update() {
                             if (lasthyperlink)
                                 robj.hyperlink = lasthyperlink;
                             if (lastcolors)
-                                robj.css_styles = gli_color_css(lastcolors);
+                                robj.css_styles = gli_run_css(win, robj.style, lastcolors);
                             ls.push(robj);
                         }
                         lastpos = cx;
@@ -763,6 +767,12 @@ function update() {
 
     dataobj.windows = winarray;
     dataobj.content = contentarray;
+
+    var margin = gli_page_margin_bg();
+    if (margin !== gli_page_margin.sent) {
+        dataobj.page_margin_bg = margin;
+        gli_page_margin.sent = margin;
+    }
     dataobj.input = inputarray;
 
     if (gli_timer_lastsent != gli_timer_interval) {
@@ -845,12 +855,23 @@ function save_allstate() {
     if (gli_timer_interval)
         res.timer_interval = gli_timer_interval;
 
+    res.stylehints = gli_stylehints;
+    res.page_margin = { garglk: gli_page_margin.garglk, garglk_seq: gli_page_margin.garglk_seq,
+        stylehint: gli_page_margin.stylehint, stylehint_seq: gli_page_margin.stylehint_seq,
+        seq: gli_page_margin.seq };
+
     res.windows = [];
     for (var win = gli_windowlist; win; win = win.next) {
         var obj = {
             type: win.type, rock: win.rock, disprock: win.disprock,
             style: win.style, hyperlink: win.hyperlink
         };
+        if (win.stylehints)
+            obj.stylehints = win.stylehints;
+        /* gargoyle's colours: the text's, and the background a clear gave the window */
+        if (win.zfg !== undefined)
+            obj.zcolors = { fg: win.zfg, bg: win.zbg, reverse: win.zreverse,
+                clearbg: (win.clearbg === undefined ? null : win.clearbg), seq: win.zseq || 0 };
         if (win.parent)
             obj.parent = win.parent.disprock;
         obj.str = win.str.disprock;
@@ -1016,6 +1037,14 @@ function restore_allstate(res)
     if (gli_windowlist || gli_streamlist || gli_filereflist)
         throw('restore_allstate: glkapi module has already been launched');
 
+    if (res.stylehints)
+        gli_stylehints = res.stylehints;
+    /* sent again: the display starts over */
+    if (res.page_margin) {
+        gli_page_margin = res.page_margin;
+        gli_page_margin.sent = null;
+    }
+
     /* We build and register all the bare objects first. (In reverse
        order so that the linked lists come out right way around.) */
 
@@ -1025,6 +1054,22 @@ function restore_allstate(res)
             type: obj.type, rock: obj.rock, disprock: obj.disprock,
             style: obj.style, hyperlink: obj.hyperlink
         };
+        /* the display starts over: each window's hints go out again */
+        if (obj.stylehints) {
+            win.stylehints = obj.stylehints;
+            win.stylehints_sent = false;
+        }
+        if (obj.zcolors) {
+            win.zfg = obj.zcolors.fg;
+            win.zbg = obj.zcolors.bg;
+            win.zreverse = obj.zcolors.reverse;
+            win.zseq = obj.zcolors.seq;
+            gli_window_colors(win);
+            if (obj.zcolors.clearbg !== null) {
+                win.clearbg = obj.zcolors.clearbg;
+                win.bgpending = true;
+            }
+        }
         GiDispa.class_register('window', win, win.disprock);
 
         win.prev = null;
@@ -3158,7 +3203,7 @@ function gli_window_buffer_deaccumulate(win) {
                     if (win.accumhyperlink)
                         robj.hyperlink = win.accumhyperlink;
                     if (win.accumcolorkey)
-                        robj.css_styles = gli_color_css(win.accumcolorkey);
+                        robj.css_styles = gli_run_css(win, stylename, win.accumcolorkey);
                     arr.push(robj);
                 }
             }
@@ -4231,6 +4276,21 @@ function gli_set_style(str, val) {
 var garglk_text = false;
 var gli_color_cache = {};
 
+/* the page outside the windows (remglk-rs's page_margin_bg): the colour a
+   cleared buffer window took (a grid's, if there is no buffer window), or
+   the normal style's background hint. the one whose call came last wins, as
+   in gargoyle and dannii's gargoyle-text tests (2: zcolors, then a hint, then
+   a clear: the hint's); remglk-rs counts the clear as the zcolors' time.
+   seq numbers the calls. null: the theme's */
+var gli_page_margin = { garglk: null, garglk_seq: 0, stylehint: null, stylehint_seq: 0, seq: 0, sent: null };
+
+function gli_page_margin_bg() {
+    var m = gli_page_margin;
+    if (m.stylehint !== null && m.garglk !== null)
+        return (m.garglk_seq > m.stylehint_seq) ? m.garglk : m.stylehint;
+    return (m.stylehint !== null) ? m.stylehint : m.garglk;
+}
+
 function gli_color_hex(val) {
     return '#' + ('000000' + (val & 0xFFFFFF).toString(16)).slice(-6);
 }
@@ -4253,6 +4313,18 @@ function gli_color_css(key) {
     return css;
 }
 
+/* a run with gargoyle colours: they beat its style's colour hints, but
+   reverse is on if either turns it on (dannii's gargoyle-text tests) */
+function gli_run_css(win, stylename, key) {
+    var css = gli_color_css(key);
+    if (css['reverse'] || !win.stylehints)
+        return css;
+    var hints = win.stylehints['.Style_' + stylename];
+    if (!hints || !hints['reverse'])
+        return css;
+    return Object.assign({}, css, { reverse: 1 });
+}
+
 function gli_window_colors(win) {
     if (win.zfg < 0 && win.zbg < 0 && !win.zreverse)
         win.colorkey = '';
@@ -4263,13 +4335,22 @@ function gli_window_colors(win) {
 function gli_set_zcolors(str, fg, bg) {
     if (!str || !str.writable)
         throw('garglk_set_zcolors: invalid stream');
+    /* through glulx dispatch they come unsigned: 0xffffffff is -1 */
+    fg = fg | 0;
+    bg = bg | 0;
     if (str.type == strtype_Window) {
         var win = str.win;
-        /* -2: keep the current one, -1: the default */
-        if (fg != -2)
-            win.zfg = (fg < 0) ? -1 : fg;
-        if (bg != -2)
-            win.zbg = (bg < 0) ? -1 : bg;
+        /* -1: the default; -2 (current), -3 (cursor), -4 (transparent): unchanged, as in gargoyle */
+        if (fg == -1)
+            win.zfg = -1;
+        else if (fg >= 0)
+            win.zfg = fg & 0xffffff;
+        if (bg == -1)
+            win.zbg = -1;
+        else if (bg >= 0)
+            win.zbg = bg & 0xffffff;
+        if (fg >= -1 || bg >= -1)
+            win.zseq = ++gli_page_margin.seq;
         gli_window_colors(win);
         if (win.echostr)
             gli_set_zcolors(win.echostr, fg, bg);
@@ -4525,6 +4606,11 @@ function glk_window_open(splitwin, method, size, wintype, rock) {
     }
 
     newwin = gli_new_window(wintype, rock);
+    if (wintype == Const.wintype_TextBuffer || wintype == Const.wintype_TextGrid) {
+        newwin.stylehints = JSON.parse(JSON.stringify(
+            wintype == Const.wintype_TextBuffer ? gli_stylehints.buffer : gli_stylehints.grid));
+        newwin.stylehints_sent = false;
+    }
 
     switch (newwin.type) {
     case Const.wintype_TextBuffer:
@@ -4824,6 +4910,14 @@ function glk_window_clear(win) {
         if (clearbg !== (win.clearbg === undefined ? null : win.clearbg)) {
             win.clearbg = clearbg;
             win.bgpending = true;
+        }
+        var buffers = 0;
+        for (var w = gli_windowlist; w; w = w.next)
+            if (w.type == Const.wintype_TextBuffer)
+                buffers++;
+        if (win.type == Const.wintype_TextBuffer || !buffers) {
+            gli_page_margin.garglk = clearbg;
+            gli_page_margin.garglk_seq = win.zseq || 0;
         }
     }
 
@@ -5414,8 +5508,85 @@ function glk_char_to_upper(val) {
 }
 
 /* Style hints are not supported. We will use the new style system. */
-function glk_stylehint_set(wintype, styl, hint, value) { }
-function glk_stylehint_clear(wintype, styl, hint) { }
+/* quengle: style hints as remglk-rs has them. kept per window type by css
+   selector (".Style_user1", ".Style_header_par" for paragraph hints); a
+   window takes a copy when it opens and sends it once with its first entry in
+   the window list, as "styles". the page applies them (and their colors,
+   under the player's game colors setting) */
+var gli_stylehints = { buffer: {}, grid: {} };
+var gli_style_names = ['normal', 'emphasized', 'preformatted', 'header',
+    'subheader', 'alert', 'note', 'blockquote', 'input', 'user1', 'user2'];
+var gli_stylehint_names = ['margin-left', 'text-indent', 'text-align',
+    'font-size', 'font-weight', 'font-style', 'monospace', 'color',
+    'background-color', 'reverse'];
+
+function gli_stylehint_tables(wintype) {
+    if (wintype == Const.wintype_AllTypes)
+        return [gli_stylehints.buffer, gli_stylehints.grid];
+    if (wintype == Const.wintype_TextBuffer)
+        return [gli_stylehints.buffer];
+    if (wintype == Const.wintype_TextGrid)
+        return [gli_stylehints.grid];
+    return [];
+}
+
+function gli_stylehint_selector(styl, hint) {
+    var name = (styl < gli_style_names.length) ? gli_style_names[styl] : 'user' + styl;
+    return '.Style_' + name + (hint <= 2 ? '_par' : '');
+}
+
+function gli_stylehint_value(hint, value) {
+    switch (hint) {
+    case 0: case 1: /* Indentation, ParaIndentation */
+        return value + 'em';
+    case 2: /* Justification */
+        return ['left', 'justify', 'center', 'right'][value] || 'left';
+    case 3: /* Size */
+        return (1 + value * 0.1) + 'em';
+    case 4: /* Weight */
+        return value > 0 ? 'bold' : (value < 0 ? 'lighter' : 'normal');
+    case 5: /* Oblique */
+        return value ? 'italic' : 'normal';
+    case 6: /* Proportional */
+        return value ? 0 : 1;
+    case 7: case 8: /* TextColor, BackColor */
+        return gli_color_to_css(value);
+    case 9: /* ReverseColor */
+        return value;
+    }
+    return undefined;
+}
+
+function glk_stylehint_set(wintype, styl, hint, value) {
+    if (hint < 0 || hint >= gli_stylehint_names.length)
+        return;
+    var sel = gli_stylehint_selector(styl, hint);
+    var val = gli_stylehint_value(hint, value);
+    if (styl == 0 && hint == 8 && (wintype == Const.wintype_AllTypes || wintype == Const.wintype_TextBuffer)) {
+        gli_page_margin.stylehint = val;
+        gli_page_margin.stylehint_seq = ++gli_page_margin.seq;
+    }
+    gli_stylehint_tables(wintype).forEach(function (table) {
+        if (!table[sel])
+            table[sel] = {};
+        table[sel][gli_stylehint_names[hint]] = val;
+    });
+}
+
+function glk_stylehint_clear(wintype, styl, hint) {
+    if (hint < 0 || hint >= gli_stylehint_names.length)
+        return;
+    var sel = gli_stylehint_selector(styl, hint);
+    if (styl == 0 && hint == 8 && (wintype == Const.wintype_AllTypes || wintype == Const.wintype_TextBuffer))
+        gli_page_margin.stylehint = null;
+    gli_stylehint_tables(wintype).forEach(function (table) {
+        if (table[sel]) {
+            delete table[sel][gli_stylehint_names[hint]];
+            if (!Object.keys(table[sel]).length)
+                delete table[sel];
+        }
+    });
+}
 function glk_style_distinguish(win, styl1, styl2) {
     return 0;
 }
@@ -6743,6 +6914,11 @@ return {
     garglk_set_reversevideo : garglk_set_reversevideo,
     garglk_set_reversevideo_stream : garglk_set_reversevideo_stream,
     garglk_text_enable : garglk_text_enable,
+    /* for glulx dispatch (gi_dispa.js calls Glk.glk_<name>) */
+    glk_garglk_set_zcolors : garglk_set_zcolors,
+    glk_garglk_set_zcolors_stream : garglk_set_zcolors_stream,
+    glk_garglk_set_reversevideo : garglk_set_reversevideo,
+    glk_garglk_set_reversevideo_stream : garglk_set_reversevideo_stream,
     glk_request_hyperlink_event : glk_request_hyperlink_event,
     glk_cancel_hyperlink_event : glk_cancel_hyperlink_event,
     glk_buffer_to_lower_case_uni : glk_buffer_to_lower_case_uni,

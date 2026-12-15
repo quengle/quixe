@@ -449,8 +449,19 @@ function measure_window() {
        (TODO: in jQuery 3, the width()/height() methods do not round.
        Could upgrade and use those with Math.floor().)
     */
-    metrics.width  = Math.max(0, gameport.width()-1);
-    metrics.height = Math.max(0, gameport.height()-1);
+    /* quengle: the exact content box, rounded down: a pixel less leaves the
+       page showing along the right and bottom, which a game-coloured page
+       (page_margin_bg) makes visible */
+    var gpel = gameport.get(0);
+    var gprect = gpel.getBoundingClientRect();
+    var gpstyle = window.getComputedStyle(gpel);
+    var gpside = function (a, b) {
+        return parseFloat(gpstyle[a]) + parseFloat(gpstyle[b]);
+    };
+    metrics.width  = Math.max(0, Math.floor(gprect.width
+        - gpside('paddingLeft', 'paddingRight') - gpside('borderLeftWidth', 'borderRightWidth')));
+    metrics.height = Math.max(0, Math.floor(gprect.height
+        - gpside('paddingTop', 'paddingBottom') - gpside('borderTopWidth', 'borderBottomWidth')));
 
     /* Create a dummy layout div containing a grid window and a buffer window,
        each with two lines of text. */
@@ -1139,6 +1150,16 @@ function apply_run_css(el, css) {
         el.addClass('lt-zrev');
     }
     el.addClass('lt-zc');
+    /* a background with no text colour of its own: black or white, whichever reads on it (the theme's text colour
+       was made for the theme's page; a game expects its interpreter's, which goes with its colours) */
+    if (bg && !fg && !css['reverse']) {
+        const m = /^#([0-9a-f]{6})$/i.exec(bg);
+        if (m) {
+            const v = parseInt(m[1], 16);
+            const lum = 299 * ((v >> 16) & 255) + 587 * ((v >> 8) & 255) + 114 * (v & 255);
+            fg = lum >= 128000 ? '#000000' : '#ffffff';
+        }
+    }
     if (fg)
         el[0].style.setProperty('--lt-zfg', fg);
     if (bg)
@@ -1212,8 +1233,9 @@ function accept_one_content(arg) {
                         insert_text_detecting(el, rtext);
                     }
                     else {
+                        /* quengle: the link's value, for the page (tads's <A PLAIN>) */
                         const ael = $('<a>',
-                                      { 'href': '#', 'class': 'Internal' } );
+                                      { 'href': '#', 'class': 'Internal', 'data-link': rlink } );
                         ael.text(rtext);
                         ael.on('click', build_evhan_hyperlink(win.id, rlink));
                         el.append(ael);
@@ -1366,7 +1388,7 @@ function accept_one_content(arg) {
                             }
                             if (rdesc.hyperlink != undefined) {
                                 const ael = $('<a>',
-                                              { 'href': '#', 'class': 'Internal' } );
+                                              { 'href': '#', 'class': 'Internal', 'data-link': rdesc.hyperlink } );
                                 ael.append(el);
                                 ael.on('click', build_evhan_hyperlink(win.id, rdesc.hyperlink));
                                 el = ael;
@@ -1397,7 +1419,7 @@ function accept_one_content(arg) {
                 }
                 else {
                     const ael = $('<a>',
-                                  { 'href': '#', 'class': 'Internal' } );
+                                  { 'href': '#', 'class': 'Internal', 'data-link': rlink } );
                     ael.text(rtext);
                     ael.on('click', build_evhan_hyperlink(win.id, rlink));
                     el.append(ael);
@@ -2539,6 +2561,17 @@ function evhan_doc_resize() {
     resize_timer = delay_func(0.20, doc_resize_real);
 }
 
+/* quengle: the gameport changed size on purpose (the game's page frame, in
+   its padding), not by a drag: measure now, not after the debounce, so the
+   windows don't overflow it meanwhile */
+function glkote_resize_now() {
+    if (resize_timer != null) {
+        window.clearTimeout(resize_timer);
+        resize_timer = null;
+    }
+    doc_resize_real();
+}
+
 /* This executes when no new resize events have come along in the past
    0.20 seconds. (But if the UI is disabled, we delay again, because
    the game can't deal with events yet.)
@@ -3316,6 +3349,7 @@ return {
     init:     glkote_init,
     inited:   glkote_inited,
     update:   glkote_update,
+    resize_now: glkote_resize_now,
     extevent: glkote_extevent,
     getinterface: glkote_get_interface,
     getlibrary: glkote_get_library,
