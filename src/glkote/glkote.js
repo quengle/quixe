@@ -2162,6 +2162,10 @@ function perform_graphics_ops(loadedimg, loadedev) {
         if (!win) {
             glkote_log('perform_graphics_ops: op for nonexistent window ' + op.winid);
             graphics_draw_queue.shift();
+            /* quengle: a loaded image belongs to the op just dropped (its
+               window closed while it loaded), not to the next one */
+            loadedimg = null;
+            loadedev = null;
             continue;
         }
 
@@ -2170,6 +2174,8 @@ function perform_graphics_ops(loadedimg, loadedev) {
         if (!ctx) {
             glkote_log('perform_graphics_ops: op for nonexistent canvas ' + win.id);
             graphics_draw_queue.shift();
+            loadedimg = null;
+            loadedev = null;
             continue;
         }
 
