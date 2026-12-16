@@ -2563,13 +2563,20 @@ function evhan_doc_resize() {
 
 /* quengle: the gameport changed size on purpose (the game's page frame, in
    its padding), not by a drag: measure now, not after the debounce, so the
-   windows don't overflow it meanwhile */
+   windows don't overflow it meanwhile. true: the size had changed, an
+   arrange went to the game (its update follows) */
 function glkote_resize_now() {
     if (resize_timer != null) {
         window.clearTimeout(resize_timer);
         resize_timer = null;
     }
-    doc_resize_real();
+    return doc_resize_real();
+}
+
+/* quengle: a measure is due (a resize waiting out its debounce): the page
+   shows the game once it has run, not before */
+function glkote_resize_pending() {
+    return resize_timer != null;
 }
 
 /* This executes when no new resize events have come along in the past
@@ -2592,7 +2599,7 @@ function doc_resize_real() {
 
     if (disabled) {
         resize_timer = delay_func(0.20, doc_resize_real);
-        return;
+        return false;
     }
 
     const new_metrics = measure_window();
@@ -2602,10 +2609,11 @@ function doc_resize_real() {
            a same-size resize event.
            (Not true any more given the evhan_viewport_resize() handler
            below. But it's still a good optimization.) */
-        return;
+        return false;
     }
     current_metrics = new_metrics;
     send_response('arrange', null, current_metrics);
+    return true;
 }
 
 /* Detect the *viewport* being resized, which typically means an
@@ -3350,6 +3358,7 @@ return {
     inited:   glkote_inited,
     update:   glkote_update,
     resize_now: glkote_resize_now,
+    resize_pending: glkote_resize_pending,
     extevent: glkote_extevent,
     getinterface: glkote_get_interface,
     getlibrary: glkote_get_library,
