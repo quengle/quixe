@@ -450,7 +450,7 @@ function measure_window() {
        Could upgrade and use those with Math.floor().)
     */
     /* quengle: the exact content box, rounded down: a pixel less leaves the
-       page showing along the right and bottom, which a game-coloured page
+       page showing along the right and bottom, which a game-colored page
        (page_margin_bg) makes visible */
     var gpel = gameport.get(0);
     var gprect = gpel.getBoundingClientRect();
@@ -1206,8 +1206,8 @@ function apply_run_css(el, css) {
         el.addClass('lt-zrev');
     }
     el.addClass('lt-zc');
-    /* a background with no text colour of its own: black or white, whichever reads on it (the theme's text colour
-       was made for the theme's page; a game expects its interpreter's, which goes with its colours) */
+    /* a background with no text color of its own: black or white, whichever reads on it (the theme's text color
+       was made for the theme's page; a game expects its interpreter's, which goes with its colors) */
     if (bg && !fg && !css['reverse']) {
         const m = /^#([0-9a-f]{6})$/i.exec(bg);
         if (m) {

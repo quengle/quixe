@@ -868,7 +868,7 @@ function save_allstate() {
         };
         if (win.stylehints)
             obj.stylehints = win.stylehints;
-        /* gargoyle's colours: the text's, and the background a clear gave the window */
+        /* gargoyle's colors: the text's, and the background a clear gave the window */
         if (win.zfg !== undefined)
             obj.zcolors = { fg: win.zfg, bg: win.zbg, reverse: win.zreverse,
                 clearbg: (win.clearbg === undefined ? null : win.clearbg), seq: win.zseq || 0 };
@@ -4276,7 +4276,7 @@ function gli_set_style(str, val) {
 var garglk_text = false;
 var gli_color_cache = {};
 
-/* the page outside the windows (remglk-rs's page_margin_bg): the colour a
+/* the page outside the windows (remglk-rs's page_margin_bg): the color a
    cleared buffer window took (a grid's, if there is no buffer window), or
    the normal style's background hint. the one whose call came last wins, as
    in gargoyle and dannii's gargoyle-text tests (2: zcolors, then a hint, then
@@ -4313,7 +4313,7 @@ function gli_color_css(key) {
     return css;
 }
 
-/* a run with gargoyle colours: they beat its style's colour hints, but
+/* a run with gargoyle colors: they beat its style's color hints, but
    reverse is on if either turns it on (dannii's gargoyle-text tests) */
 function gli_run_css(win, stylename, key) {
     var css = gli_color_css(key);
