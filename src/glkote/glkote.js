@@ -672,6 +672,16 @@ function choose_input_window() {
    also if the update threw */
 const update_hooks = [];
 
+/* quengle: a fill in a fully transparent color clears the canvas there, so what's beneath shows (the page sets that
+   color for a window the game hasn't painted; glk's own colors are opaque). fillRect with it would paint nothing and
+   leave the old picture */
+function canvas_fill(ctx, x, y, width, height) {
+    if (ctx.fillStyle === 'rgba(0, 0, 0, 0)')
+        ctx.clearRect(x, y, width, height);
+    else
+        ctx.fillRect(x, y, width, height);
+}
+
 function glkote_on_update(hook) {
     update_hooks.push(hook);
 }
@@ -1124,7 +1134,7 @@ function accept_one_window(arg) {
                 if (ctx) {
                     ctx.setTransform(win.scaleratio, 0, 0, win.scaleratio, 0, 0);
                     ctx.fillStyle = win.defcolor;
-                    ctx.fillRect(0, 0, win.graphwidth, win.graphheight);
+                    canvas_fill(ctx, 0, 0, win.graphwidth, win.graphheight);
                     ctx.fillStyle = '#000000';
                 }
                 win.frameel.css('background-color', win.defcolor);
@@ -2226,11 +2236,11 @@ function perform_graphics_ops(loadedimg, loadedev) {
             if (op.x === undefined) {
                 /* Fill the whole canvas frame. Also set the background color,
                    so that future window resizes look nice. */
-                ctx.fillRect(0, 0, win.graphwidth, win.graphheight);
+                canvas_fill(ctx, 0, 0, win.graphwidth, win.graphheight);
                 win.frameel.css('background-color', ctx.fillStyle);
             }
             else {
-                ctx.fillRect(op.x, op.y, op.width, op.height);
+                canvas_fill(ctx, op.x, op.y, op.width, op.height);
             }
             ctx.fillStyle = '#000000';
             break;
@@ -2776,7 +2786,7 @@ function evhan_doc_pixelreschange() {
                     /* Set scale to win.scaleratio */
                     ctx.setTransform(win.scaleratio, 0, 0, win.scaleratio, 0, 0);
                     ctx.fillStyle = win.defcolor;
-                    ctx.fillRect(0, 0, win.graphwidth, win.graphheight);
+                    canvas_fill(ctx, 0, 0, win.graphwidth, win.graphheight);
                     ctx.fillStyle = '#000000';
                 }
                 win.frameel.css('background-color', win.defcolor);
