@@ -686,6 +686,21 @@ function glkote_on_update(hook) {
     update_hooks.push(hook);
 }
 
+/* quengle: a buffer window scrolled by a key outside any update (paging at a
+   MORE, page up / down, home, end). each fn(el, from) is called once the key's
+   handler is done with the window's position: the page slides there. */
+const key_scroll_hooks = [];
+
+function glkote_on_key_scroll(fn) {
+    key_scroll_hooks.push(fn);
+}
+
+function key_scrolled(frameel, from) {
+    const el = frameel.get(0);
+    for (const fn of key_scroll_hooks)
+        fn(el, from);
+}
+
 function glkote_hooked_update(arg) {
     for (let i = update_hooks.length - 1; i >= 0; i--) {
         if (update_hooks[i].before) update_hooks[i].before(arg);
@@ -2834,6 +2849,7 @@ function evhan_doc_keypress(ev) {
         if (win) {
             ev.preventDefault();
             const frameel = win.frameel;
+            const from = frameel.scrollTop();
             /* Scroll the unseen content to the top. */
             frameel.scrollTop(win.topunseen - current_metrics.buffercharheight);
             const frameheight = frameel.outerHeight();
@@ -2856,6 +2872,7 @@ function evhan_doc_keypress(ev) {
                     readjust_paging_focus(true);
                 }
             }
+            key_scrolled(frameel, from);
             return;
         }
     }
@@ -3185,7 +3202,9 @@ function evhan_input_keydown(ev) {
             else {
                 newval = frameel.get(0).scrollHeight;
             }
+            const from = frameel.scrollTop();
             frameel.scrollTop(newval);
+            key_scrolled(frameel, from);
             return false;
         }
     }
@@ -3405,6 +3424,7 @@ return {
     inited:   glkote_inited,
     update:   glkote_hooked_update,
     on_update: glkote_on_update,
+    on_key_scroll: glkote_on_key_scroll,
     resize_now: glkote_resize_now,
     resize_pending: glkote_resize_pending,
     extevent: glkote_extevent,
