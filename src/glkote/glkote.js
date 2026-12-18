@@ -666,6 +666,37 @@ function choose_input_window() {
     return best;
 }
 
+/* quengle: the page's work around each update (Quengle's Web/host.js, emglken.js), registered here rather than by
+   wrapping update. hooks nest as wrappers did: the one registered last sees the update first (its before) and last
+   (its finally, then its after). before(arg) may change what's shown; finally(arg) undoes what its before set up,
+   also if the update threw */
+const update_hooks = [];
+
+function glkote_on_update(hook) {
+    update_hooks.push(hook);
+}
+
+function glkote_hooked_update(arg) {
+    for (let i = update_hooks.length - 1; i >= 0; i--) {
+        if (update_hooks[i].before) update_hooks[i].before(arg);
+    }
+    let result;
+    try {
+        result = glkote_update(arg);
+    }
+    catch (err) {
+        for (const hook of update_hooks) {
+            if (hook.finally) hook.finally(arg);
+        }
+        throw err;
+    }
+    for (const hook of update_hooks) {
+        if (hook.finally) hook.finally(arg);
+        if (hook.after) hook.after(arg);
+    }
+    return result;
+}
+
 function glkote_update(arg) {
     hide_loading();
 
@@ -3362,7 +3393,8 @@ return {
     version:  '2.3.7',
     init:     glkote_init,
     inited:   glkote_inited,
-    update:   glkote_update,
+    update:   glkote_hooked_update,
+    on_update: glkote_on_update,
     resize_now: glkote_resize_now,
     resize_pending: glkote_resize_pending,
     extevent: glkote_extevent,
