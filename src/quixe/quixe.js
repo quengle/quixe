@@ -116,6 +116,7 @@ function quixe_init(image, all_options) {
         opt_rethrow_exceptions = all_options.rethrow_exceptions;
         opt_do_vm_autosave = all_options.do_vm_autosave;
         opt_clear_vm_autosave = all_options.clear_vm_autosave;
+        opt_autorestore_failed = all_options.autorestore_failed;
     }
 
     if (all_options && all_options.debug_info_chunk) {
@@ -6127,6 +6128,8 @@ var opt_log_execution_time = null;
 var opt_rethrow_exceptions = null;
 var opt_do_vm_autosave = null;
 var opt_clear_vm_autosave = null;
+/* quengle: told of an autosave that failed to restore (it's deleted, the game starts over): the page reports it */
+var opt_autorestore_failed = null;
 
 /* The VM state variables. */
 
@@ -6277,6 +6280,8 @@ function setup_vm() {
             qlog('Autorestore failed, deleting it: ' + show_exception(ex));
             if (ex.stack)
                 qlog('JS stack dump C:\n' + ex.stack);
+            if (opt_autorestore_failed)
+                opt_autorestore_failed(show_exception(ex) + (ex.stack ? '\n' + ex.stack : ''));
             Dialog.autosave_write(game_signature, null);
         }
     }

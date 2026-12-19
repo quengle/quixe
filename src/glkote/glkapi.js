@@ -4387,9 +4387,18 @@ function gli_set_hyperlink(str, val) {
 
 /* The catalog of Glk API functions. */
 
+/* quengle: told when the game calls glk_exit (zvm stops there without another update to say so) */
+const exit_hooks = [];
+
+function on_exit(fn) {
+    exit_hooks.push(fn);
+}
+
 function glk_exit() {
     /* For safety, this is fast and idempotent. */
     has_exited = true;
+    for (const fn of exit_hooks)
+        fn();
     ui_disabled = true;
     gli_selectref = null;
     if (option_exit_warning)
@@ -5716,7 +5725,11 @@ function glk_cancel_line_event(win, eventref) {
 function glk_request_char_event(win) {
     if (!win)
         throw('glk_request_char_event: invalid window');
-    if (win.char_request || win.line_request)
+    /* quengle: a second char request is a no-op, as in gargoyle (anchorhead asks again after an autorestore,
+       which has brought the pending one back) */
+    if (win.char_request)
+        return;
+    if (win.line_request)
         throw('glk_request_char_event: window already has keyboard request');
 
     if (win.type == Const.wintype_TextBuffer 
@@ -6613,7 +6626,11 @@ function glk_stream_open_memory_uni(buf, fmode, rock) {
 function glk_request_char_event_uni(win) {
     if (!win)
         throw('glk_request_char_event: invalid window');
-    if (win.char_request || win.line_request)
+    /* quengle: a second char request is a no-op, as in gargoyle (anchorhead asks again after an autorestore,
+       which has brought the pending one back) */
+    if (win.char_request)
+        return;
+    if (win.line_request)
         throw('glk_request_char_event: window already has keyboard request');
 
     if (win.type == Const.wintype_TextBuffer 
@@ -6808,6 +6825,7 @@ return {
     save_allstate : save_allstate,
     restore_allstate : restore_allstate,
     fatal_error : fatal_error,
+    on_exit : on_exit,
 
     byte_array_to_string : ByteArrayToString,
     uni_array_to_string : UniArrayToString,

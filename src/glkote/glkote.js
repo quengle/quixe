@@ -686,6 +686,25 @@ function glkote_on_update(hook) {
     update_hooks.push(hook);
 }
 
+/* quengle: the page's say over focus moving to an input field (ios brings the keyboard up on a focus, webkit scrolls
+   to it). each filter(el, options) returns the focus options to use, or false to leave focus where it is. glkote's own
+   moves go through focus_input; the page calls it for its own */
+const focus_filters = [];
+
+function glkote_on_focus(filter) {
+    focus_filters.push(filter);
+}
+
+function focus_input(el, initial) {
+    if (!el) return;
+    let options = initial || {};
+    for (const filter of focus_filters) {
+        options = filter(el, options);
+        if (options === false) return;
+    }
+    el.focus(options);
+}
+
 /* quengle: a buffer window scrolled by a key outside any update (paging at a
    MORE, page up / down, home, end). each fn(el, from) is called once the key's
    handler is done with the window's position: the page slides there. */
@@ -937,7 +956,7 @@ function glkote_update(arg) {
     if (newinputwin) {
         const win = windowdic.get(newinputwin);
         if (win.inputel) {
-            win.inputel.focus();
+            focus_input(win.inputel.get(0));
         }
     }
 
@@ -1872,7 +1891,7 @@ function readjust_paging_focus(canfocus) {
         if (newinputwin) {
             const win = windowdic.get(newinputwin);
             if (win.inputel) {
-                win.inputel.focus();
+                focus_input(win.inputel.get(0));
             }
         }
     }
@@ -2883,7 +2902,7 @@ function evhan_doc_keypress(ev) {
     if (!win.inputel)
         return;
 
-    win.inputel.focus();
+    focus_input(win.inputel.get(0));
 
     if (win.input.type == 'line') {
 
@@ -3139,7 +3158,8 @@ function evhan_input_char_input(ev) {
        has spaces within it, and won't send backspace keydown events until
        the phantom spaces have all been deleted. Refocusing seems to fix it. */
     if (char === ' ') {
-        $(ev.target).trigger('blur').trigger('focus')
+        $(ev.target).trigger('blur');
+        focus_input(ev.target);
     }
     return false;
 }
@@ -3424,6 +3444,8 @@ return {
     inited:   glkote_inited,
     update:   glkote_hooked_update,
     on_update: glkote_on_update,
+    on_focus: glkote_on_focus,
+    focus_input: focus_input,
     on_key_scroll: glkote_on_key_scroll,
     resize_now: glkote_resize_now,
     resize_pending: glkote_resize_pending,
